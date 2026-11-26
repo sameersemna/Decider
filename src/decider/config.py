@@ -37,6 +37,8 @@ class ProviderConfig:
     timeout: float | None = None
     # openai-type only: send response_format={"type":"json_object"}
     json_mode: bool = True
+    # openai-type only: request token logprobs and derive candidate probabilities
+    logprobs: bool = False
     # LLM-type only: sampling temperature (None = provider default; some reasoning models reject it)
     temperature: float | None = None
     max_tokens: int = 1024
@@ -109,7 +111,7 @@ def builtin_providers() -> dict[str, ProviderConfig]:
             name="anthropic",
             type="anthropic",
             base_url="https://api.anthropic.com",
-            model="claude-haiku-5-5",
+            model="claude-haiku-4-5",
             api_key_env="ANTHROPIC_API_KEY",
             requires_key=True,
         ),
@@ -148,7 +150,7 @@ def _find_config_file() -> Path | None:
 
 _PROVIDER_KEYS = {
     "type", "base_url", "model", "api_key_env", "api_key", "headers",
-    "timeout", "json_mode", "temperature", "max_tokens", "requires_key",
+    "timeout", "json_mode", "logprobs", "temperature", "max_tokens", "requires_key",
 }
 
 

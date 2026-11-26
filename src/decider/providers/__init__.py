@@ -1,7 +1,7 @@
+from decider.config import ProviderConfig
 from decider.providers.base import Provider, ProviderError
 from decider.providers.llm import AnthropicProvider, OpenAICompatibleProvider
 from decider.providers.systemone import SystemOneProvider
-from decider.config import ProviderConfig
 
 
 def make_provider(cfg: ProviderConfig, default_timeout: float) -> Provider:

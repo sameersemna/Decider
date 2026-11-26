@@ -29,7 +29,7 @@ Decider ──► ollama-cloud  (Clef, /v1/systemone)            ← default
 | `decide` | Many questions about one state in a single call | `answers` keyed by name |
 | `list_providers` | See providers, default, fallback, key status | — |
 
-All tools accept optional `images` (file paths or base64, max 4; Clef is multimodal), `provider`, and
+All tools accept optional `images` (local file paths or base64 for PNG, JPEG or WebP; max 4; Clef is multimodal), `provider`, and
 `model`. Every result says which `provider`, `model` and `method` produced it:
 `systemone` (a real decision model) or `llm-estimated` (a chat model reporting its own probabilities).
 
@@ -128,7 +128,14 @@ decider serve --http --host 0.0.0.0 --port 8765      # endpoint: http://<host>:8
 
 and point clients at it (`"type": "http", "url": "http://gb10.local.lan:8765/mcp"` in VS Code;
 `"type": "streamable-http", "url": ...` in Kilo). There's no auth on this endpoint, and it spends your
-API credits, so keep it on a trusted network.
+API credits, so keep it on a trusted network. Set `DECIDER_HTTP_TOKEN` for optional bearer authentication:
+
+```bash
+DECIDER_HTTP_TOKEN=replace-with-a-long-random-token decider serve --http --host 0.0.0.0 --port 8765
+```
+
+Clients must send `Authorization: Bearer replace-with-a-long-random-token`. If `DECIDER_HTTP_TOKEN` is
+unset or empty, HTTP mode remains unauthenticated. The default host remains `127.0.0.1`.
 
 ## Choosing providers and models
 
@@ -146,6 +153,7 @@ An explicit `provider` never silently falls back.
 | `DECIDER_FALLBACK` | comma-separated chain tried if the default fails | *(none)* |
 | `DECIDER_TIMEOUT` | seconds per request | `60` |
 | `DECIDER_CONFIG` | path to a TOML config | `./decider.toml`, then `~/.config/decider/config.toml` |
+| `DECIDER_HTTP_TOKEN` | optional bearer token for `serve --http` | *(none)* |
 | `OLLAMA_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | provider keys | — |
 | `OLLAMA_HOST` | local Ollama address | `http://localhost:11434` |
 
@@ -170,7 +178,7 @@ DECIDER_FALLBACK=ollama decider serve
 | `ollama` | systemone | `clef` (also `clef-flash`, `clef:cloud`, `clef-flash:cloud`, `nimble`, `tev1`) | none |
 | `openai` | openai | `gpt-5-mini` | `OPENAI_API_KEY` |
 | `openrouter` | openai | `openai/gpt-5-mini` | `OPENROUTER_API_KEY` |
-| `anthropic` | anthropic | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
+| `anthropic` | anthropic | `claude-haiku-4-5` | `ANTHROPIC_API_KEY` |
 
 The chat-model defaults are just starting points; override them with `model` or the config file.
 

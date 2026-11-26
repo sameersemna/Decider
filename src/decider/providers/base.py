@@ -1,10 +1,34 @@
 from __future__ import annotations
 
+import asyncio
+import time
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
 
 from decider.config import ProviderConfig
+
+MAX_RETRIES = 2
+DEFAULT_RETRY_DELAY = 0.25
+MAX_RETRY_DELAY = 60.0
+
+
+def _retry_delay(response: httpx.Response, attempt: int) -> float:
+    value = response.headers.get("retry-after")
+    if value:
+        value = value.strip()
+        try:
+            return min(max(0.0, float(value)), MAX_RETRY_DELAY)
+        except ValueError:
+            try:
+                retry_at = parsedate_to_datetime(value)
+                if retry_at is not None:
+                    delay = retry_at.timestamp() - time.time()
+                    return min(max(0.0, delay), MAX_RETRY_DELAY)
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return min(DEFAULT_RETRY_DELAY * (2 ** attempt), MAX_RETRY_DELAY)
 
 
 class ProviderError(RuntimeError):
@@ -43,7 +67,13 @@ class Provider:
     async def _post(self, url: str, json_body: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
         try:
             async with self._client() as client:
-                r = await client.post(url, json=json_body, headers={**self.cfg.headers, **headers})
+                r: httpx.Response | None = None
+                for attempt in range(MAX_RETRIES + 1):
+                    r = await client.post(url, json=json_body, headers={**self.cfg.headers, **headers})
+                    retryable = r.status_code == 429 or r.status_code >= 500
+                    if not retryable or attempt == MAX_RETRIES:
+                        break
+                    await asyncio.sleep(_retry_delay(r, attempt))
         except httpx.TimeoutException:
             raise ProviderError(self.cfg.name, f"timed out after {self.timeout}s calling {url}") from None
         except httpx.HTTPError as e:

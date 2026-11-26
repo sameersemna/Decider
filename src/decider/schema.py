@@ -105,6 +105,7 @@ _MAGIC = [
     (b"\xff\xd8\xff", "image/jpeg"),
     (b"GIF8", "image/gif"),
 ]
+SUPPORTED_IMAGE_MIMES = {"image/png", "image/jpeg", "image/webp"}
 
 
 def sniff_mime(raw: bytes) -> str:
@@ -151,6 +152,10 @@ def load_images(images: list[str] | None) -> list[tuple[str, str]]:
             raise DeciderValidationError(f"image {i} is larger than 4 MiB")
         total += len(raw)
         mime = sniff_mime(raw)
+        if mime not in SUPPORTED_IMAGE_MIMES:
+            raise DeciderValidationError(
+                f"image {i}: unsupported image type '{mime}'; use PNG, JPEG or WebP"
+            )
         out.append((base64.b64encode(raw).decode("ascii"), mime))
     if total > MAX_TOTAL_IMAGE_BYTES:
         raise DeciderValidationError("images exceed 8 MiB in total")

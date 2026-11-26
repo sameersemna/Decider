@@ -10,7 +10,7 @@ from decider.engine import Decider
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch, tmp_path):
     for var in ("DECIDER_PROVIDER", "DECIDER_MODEL", "DECIDER_FALLBACK", "DECIDER_TIMEOUT",
-                "DECIDER_CONFIG", "OLLAMA_HOST", "OLLAMA_API_KEY", "OPENAI_API_KEY",
+                "DECIDER_CONFIG", "DECIDER_HTTP_TOKEN", "OLLAMA_HOST", "OLLAMA_API_KEY", "OPENAI_API_KEY",
                 "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))

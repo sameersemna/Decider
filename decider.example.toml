@@ -7,6 +7,9 @@ provider = "ollama-cloud"      # default: Cloudflare Clef on Ollama Cloud
 # fallback = ["ollama"]        # tried in order if the default provider fails
 timeout = 60
 
+# HTTP mode: export DECIDER_HTTP_TOKEN=... and run `decider serve --http`.
+# The default 127.0.0.1 bind is unchanged; set --host explicitly for network access.
+
 # ---- Built-ins can be tweaked by redeclaring only the keys you want to change ----
 
 [providers.ollama]
@@ -17,7 +20,7 @@ model = "clef-flash"           # or "clef", "clef:cloud" (local server signed in
 # model = "gpt-5-mini"
 
 # [providers.anthropic]
-# model = "claude-haiku-5-5"
+# model = "claude-haiku-4-5"
 # temperature = 0
 
 # ---- New providers need type, base_url and model ----
@@ -36,5 +39,6 @@ model = "clef-flash"           # or "clef", "clef:cloud" (local server signed in
 # model = "your-model-id"
 # api_key_env = "ROUTER_API_KEY"   # omit for unauthenticated endpoints
 # json_mode = true                 # set false if the server rejects response_format
+# logprobs = true                 # derive candidate probabilities where the endpoint supports logprobs
 # temperature = 0
 # headers = { "X-Title" = "decider" }

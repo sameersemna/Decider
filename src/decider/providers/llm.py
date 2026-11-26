@@ -11,6 +11,7 @@ results carry ``"method": "llm-estimated"``.
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any
 
@@ -93,25 +94,111 @@ def answers_from_llm(raw: dict[str, Any], questions: dict[str, dict[str, Any]]) 
     return out
 
 
+def _clean_logprob_token(token: str) -> str:
+    return token.strip().strip(" \t\r\n\"'`:,{}[]")
+
+
+def _logprob_distribution(
+    text: str,
+    entries: list[dict[str, Any]],
+    question_name: str,
+    keys: list[str],
+) -> dict[str, float] | None:
+    if not entries:
+        return None
+
+    question_key = json.dumps(question_name, ensure_ascii=False)
+    key_match = re.search(re.escape(question_key) + r"\s*:\s*", text)
+    if not key_match:
+        return None
+    value_start = key_match.end()
+    value_end = text.find("}", value_start)
+    if value_end < 0:
+        return None
+
+    logprobs: dict[str, float] = {}
+    cursor = 0
+    for entry in entries:
+        token = str(entry.get("token", ""))
+        entry_start = cursor
+        entry_end = cursor + len(token)
+        cursor = entry_end
+        if entry_end <= value_start or entry_start >= value_end:
+            continue
+        alternatives = [entry] + entry.get("top_logprobs", [])
+        if not isinstance(alternatives, list):
+            continue
+        for alternative in alternatives:
+            if not isinstance(alternative, dict):
+                continue
+            token = _clean_logprob_token(str(alternative.get("token", "")))
+            lp = alternative.get("logprob")
+            if token in keys:
+                try:
+                    logprobs[token] = float(lp)
+                except (TypeError, ValueError):
+                    pass
+
+    if len(logprobs) < 2:
+        return None
+    if any(key not in logprobs for key in keys):
+        return None
+
+    maximum = max(logprobs.values())
+    weights = {key: math.exp(logprobs[key] - maximum) for key in keys}
+    total = sum(weights.values())
+    return normalize_distribution(
+        {key: weights[key] / total for key in keys},
+        keys,
+    )
+
+
+def answers_from_logprobs(
+    raw: dict[str, Any],
+    text: str,
+    entries: list[dict[str, Any]],
+    questions: dict[str, dict[str, Any]],
+) -> tuple[dict[str, Any], bool]:
+    out: dict[str, Any] = {}
+    used_logprobs = False
+    for name, q in questions.items():
+        keys = candidates(q)
+        dist = _logprob_distribution(text, entries, name, keys)
+        if dist is not None:
+            out[name] = answer_from_distribution(q, dist)
+            used_logprobs = True
+        else:
+            out[name] = answers_from_llm(raw, {name: q})[name]
+            out[name]["warning"] = "logprobs unavailable; used model-estimated candidate"
+    return out, used_logprobs
+
+
 class _LLMProvider(Provider):
     method = "llm-estimated"
 
     async def _complete(self, model: str, system: str, user: str,
-                        images: list[tuple[str, str]]) -> tuple[str, dict[str, int]]:
+                        images: list[tuple[str, str]]) -> tuple[str, dict[str, int], list[dict[str, Any]]]:
         raise NotImplementedError  # pragma: no cover
 
     async def decide(self, *, model, state, questions, images) -> dict[str, Any]:
         user = build_user_prompt(state, questions, len(images))
-        text, usage = await self._complete(model, SYSTEM_PROMPT, user, images)
+        text, usage, entries = await self._complete(model, SYSTEM_PROMPT, user, images)
         try:
             parsed = extract_json(text)
         except (json.JSONDecodeError, ValueError):
             raise ProviderError(self.cfg.name, f"model did not return JSON: {text[:200]!r}") from None
+        answers = answers_from_llm(parsed, questions)
+        method = self.method
+        if isinstance(entries, list) and entries:
+            logprob_answers, used_logprobs = answers_from_logprobs(parsed, text, entries, questions)
+            if used_logprobs:
+                answers = logprob_answers
+                method = "llm-logprobs"
         return {
             "model": model,
-            "answers": answers_from_llm(parsed, questions),
+            "answers": answers,
             "usage": usage,
-            "method": self.method,
+            "method": method,
         }
 
 
@@ -132,6 +219,9 @@ class OpenAICompatibleProvider(_LLMProvider):
         }
         if self.cfg.json_mode:
             body["response_format"] = {"type": "json_object"}
+        if self.cfg.logprobs:
+            body["logprobs"] = True
+            body["top_logprobs"] = 20
         if self.cfg.temperature is not None:
             body["temperature"] = self.cfg.temperature
         headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -140,9 +230,15 @@ class OpenAICompatibleProvider(_LLMProvider):
             text = data["choices"][0]["message"]["content"] or ""
         except (KeyError, IndexError, TypeError):
             raise ProviderError(self.cfg.name, f"unexpected response: {str(data)[:200]}") from None
+        try:
+            entries = data["choices"][0].get("logprobs", {}).get("content", [])
+            if not isinstance(entries, list):
+                entries = []
+        except (KeyError, IndexError, TypeError, AttributeError):
+            entries = []
         u = data.get("usage") or {}
         return text, {"input_tokens": u.get("prompt_tokens", 0),
-                      "output_tokens": u.get("completion_tokens", 0)}
+                      "output_tokens": u.get("completion_tokens", 0)}, entries
 
 
 class AnthropicProvider(_LLMProvider):
@@ -169,4 +265,4 @@ class AnthropicProvider(_LLMProvider):
             raise ProviderError(self.cfg.name, f"unexpected response: {str(data)[:200]}") from None
         u = data.get("usage") or {}
         return text, {"input_tokens": u.get("input_tokens", 0),
-                      "output_tokens": u.get("output_tokens", 0)}
+                      "output_tokens": u.get("output_tokens", 0)}, []

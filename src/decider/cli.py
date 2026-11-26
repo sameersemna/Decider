@@ -12,10 +12,51 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import json
+import os
 import sys
+from typing import Any
 
 from decider import __version__
+
+
+class _BearerTokenMiddleware:
+    def __init__(self, app: Any, token: str):
+        self.app = app
+        self.token = token
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        authorization = headers.get(b"authorization", b"").decode("latin-1")
+        scheme, _, credentials = authorization.partition(" ")
+        authorized = scheme.lower() == "bearer" and hmac.compare_digest(
+            credentials.strip(), self.token
+        )
+        if not authorized:
+            body = b'{"error":"unauthorized"}'
+            await send({
+                "type": "http.response.start",
+                "status": 401,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"www-authenticate", b'Bearer realm="decider"'),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                ],
+            })
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.app(scope, receive, send)
+
+
+async def _serve_http(app: Any, host: str, port: int) -> None:
+    import uvicorn
+
+    config = uvicorn.Config(app, host=host, port=port, log_level="info")
+    await uvicorn.Server(config).serve()
 
 
 def _parse_choice(items: list[str]) -> dict[str, str]:
@@ -31,7 +72,12 @@ def _serve(args: argparse.Namespace) -> None:
 
     engine()  # fail fast on bad config
     if args.http:
-        mcp.run("streamable-http", host=args.host, port=args.port)
+        token = os.environ.get("DECIDER_HTTP_TOKEN", "").strip()
+        if token:
+            app = mcp.streamable_http_app(streamable_http_path="/mcp", host=args.host)
+            asyncio.run(_serve_http(_BearerTokenMiddleware(app, token), args.host, args.port))
+        else:
+            mcp.run("streamable-http", host=args.host, port=args.port)
     else:
         mcp.run("stdio")
 

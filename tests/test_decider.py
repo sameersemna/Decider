@@ -55,9 +55,63 @@ async def test_local_ollama_no_auth_and_model_override(make_decider):
 async def test_systemone_error_message_surfaces(make_decider):
     def deny(_):
         return httpx.Response(402, json={"error": "cloud model not included in the Free plan"})
-    d, _ = make_decider({"ollama-cloud": deny}, OLLAMA_API_KEY="k")
+    d, rec = make_decider({"ollama-cloud": deny}, OLLAMA_API_KEY="k")
     with pytest.raises(ProviderError, match="402.*Free plan"):
         await d.decide("x", {"q": {"type": "noul", "instructions": "?"}})
+    assert len(rec["ollama-cloud"].requests) == 1
+
+
+async def test_systemone_retries_503_then_succeeds(make_decider, monkeypatch):
+    delays = []
+
+    async def fake_sleep(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr("decider.providers.base.asyncio.sleep", fake_sleep)
+    attempts = 0
+
+    def flaky(_):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(503, json={"error": "temporarily busy"})
+        return httpx.Response(200, json={
+            "model": "clef",
+            "answers": {"q": {"type": "noul", "noul": 0.93}},
+            "usage": {"input_tokens": 10, "output_tokens": 1},
+        })
+
+    d, rec = make_decider({"ollama-cloud": flaky}, OLLAMA_API_KEY="k")
+    out = await d.decide("x", {"q": {"type": "noul", "instructions": "?"}})
+    assert out["provider"] == "ollama-cloud"
+    assert len(rec["ollama-cloud"].requests) == 2
+    assert delays == [0.25]
+
+
+async def test_systemone_retries_429_respects_retry_after(make_decider, monkeypatch):
+    delays = []
+
+    async def fake_sleep(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr("decider.providers.base.asyncio.sleep", fake_sleep)
+    attempts = 0
+
+    def rate_limited(_):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(429, headers={"Retry-After": "7"}, json={"error": "rate limited"})
+        return httpx.Response(200, json={
+            "model": "clef",
+            "answers": {"q": {"type": "noul", "noul": 0.8}},
+            "usage": {"input_tokens": 10, "output_tokens": 1},
+        })
+
+    d, rec = make_decider({"ollama-cloud": rate_limited}, OLLAMA_API_KEY="k")
+    await d.decide("x", {"q": {"type": "noul", "instructions": "?"}})
+    assert len(rec["ollama-cloud"].requests) == 2
+    assert delays == [7.0]
 
 
 # ------------------------------------------------------------------ fallback
@@ -134,6 +188,68 @@ async def test_openai_images_and_garbage_answer(make_decider):
     assert ans["confidence"] == 0 and "warning" in ans
 
 
+async def test_openai_logprobs_emulation(make_decider, tmp_path, monkeypatch):
+    cfg = tmp_path / "decider.toml"
+    cfg.write_text("""
+[providers.router]
+type = "openai"
+base_url = "http://router.local/v1"
+model = "test-model"
+api_key_env = "ROUTER_API_KEY"
+logprobs = true
+""")
+    monkeypatch.setenv("ROUTER_API_KEY", "rk")
+    text = '{"answers":{"q":{"a":0.2,"b":0.8}}}'
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["logprobs"] is True
+        assert body["top_logprobs"] == 20
+        entries = [
+            {"token": '{', "logprob": 0.0, "top_logprobs": []},
+            {"token": '"', "logprob": 0.0, "top_logprobs": []},
+            {"token": '"answers":', "logprob": 0.0, "top_logprobs": []},
+            {"token": '{"', "logprob": 0.0, "top_logprobs": []},
+            {"token": '"q":', "logprob": 0.0, "top_logprobs": []},
+            {"token": '{"', "logprob": 0.0, "top_logprobs": []},
+            {
+                "token": '"a"',
+                "logprob": -1.386294,
+                "top_logprobs": [
+                    {"token": '"a"', "logprob": -1.386294},
+                    {"token": '"b"', "logprob": 0.0},
+                ],
+            },
+            {"token": ':0.2,', "logprob": 0.0, "top_logprobs": []},
+            {
+                "token": '"b"',
+                "logprob": 0.0,
+                "top_logprobs": [
+                    {"token": '"a"', "logprob": -1.386294},
+                    {"token": '"b"', "logprob": 0.0},
+                ],
+            },
+            {"token": ':0.8}', "logprob": 0.0, "top_logprobs": []},
+        ]
+        return httpx.Response(200, json={
+            "choices": [{
+                "message": {"content": text},
+                "logprobs": {"content": entries},
+            }],
+            "usage": {"prompt_tokens": 25, "completion_tokens": 10},
+        })
+
+    d, rec = make_decider({"router": handler})
+    out = await d.decide(
+        "x",
+        {"q": {"type": "choice", "instructions": "?", "criteria": ["a", "b"]}},
+        provider="router",
+    )
+    assert out["method"] == "llm-logprobs"
+    assert 0 < out["answers"]["q"]["probabilities"]["b"] <= 1
+    assert rec["router"].requests
+
+
 async def test_anthropic_fenced_json(make_decider):
     def handler(request):
         assert request.headers["x-api-key"] == "ak"
@@ -145,7 +261,7 @@ async def test_anthropic_fenced_json(make_decider):
     d, rec = make_decider({"anthropic": handler}, ANTHROPIC_API_KEY="ak")
     out = await d.decide("x", {"q": {"type": "noul", "instructions": "?"}}, provider="anthropic")
     assert out["answers"]["q"]["noul"] == 0.1
-    assert rec["anthropic"].body()["model"] == "claude-haiku-5-5"
+    assert rec["anthropic"].body()["model"] == "claude-haiku-4-5"
 
 
 async def test_llm_non_json_raises(make_decider):
@@ -223,6 +339,9 @@ async def test_image_validation(make_decider):
         await d.decide("x", q, images=["/no/such/file.png"])
     with pytest.raises(DeciderValidationError, match="at most 4"):
         await d.decide("x", q, images=[base64.b64encode(PNG).decode()] * 5)
+    gif = base64.b64encode(b"GIF89a" + b"\x00" * 32).decode()
+    with pytest.raises(DeciderValidationError, match="unsupported image type 'image/gif'"):
+        await d.decide("x", q, images=[gif])
 
 
 async def test_object_state_is_serialised(make_decider):

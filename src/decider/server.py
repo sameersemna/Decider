@@ -121,7 +121,10 @@ async def rate(
     provider: ProviderArg = None,
     model: ModelArg = None,
 ) -> dict[str, Any]:
-    """Place `state` on an ordered scale. Returns score (0-based weighted average), the most likely level, and confidence."""
+    """Place `state` on an ordered scale.
+
+    Returns a 0-based weighted score, the most likely level, and confidence.
+    """
     result = await _decide(
         state, {"answer": {"type": "score", "instructions": question, "criteria": levels}},
         images=images, provider=provider, model=model,
