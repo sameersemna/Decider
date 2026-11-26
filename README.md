@@ -242,6 +242,26 @@ pytest --cov=decider --cov-report=term-missing --cov-fail-under=90
 The suite includes unit tests, MCP in-memory tests, live HTTP/stdio subprocess E2E tests,
 and CLI exit-code tests. Provider HTTP APIs are mocked, so no keys or network are needed.
 
+### Test every MCP tool with one command
+
+With the HTTP MCP service running, execute:
+
+```bash
+decider-test-mcp
+```
+
+The default endpoint is `http://127.0.0.1:11405/mcp`. Use `--url` for another endpoint and
+`--timeout` to change the read timeout:
+
+```bash
+decider-test-mcp --url http://127.0.0.1:11405/mcp --timeout 60
+decider-test-mcp --json
+```
+
+The smoke test lists MCP tools and calls `ask_yes_no`, `choose`, `rate`, `decide`, and
+`list_providers` with valid sample payloads. Exit codes: `0` all tools passed, `1` one or more
+tool calls failed, and `2` the runner could not connect or was invoked with invalid options.
+
 ## License
 
 MIT

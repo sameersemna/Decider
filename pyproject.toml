@@ -23,6 +23,7 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "ruff>=0.8"]
 [project.scripts]
 decider = "decider.cli:main"
 decider-mcp = "decider.cli:serve_main"
+decider-test-mcp = "decider.mcp_smoke:main"
 
 [project.urls]
 Repository = "https://github.com/sameersemna/decider"
