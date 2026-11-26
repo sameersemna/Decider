@@ -103,3 +103,16 @@ async def test_http_bearer_auth_accepts_correct(monkeypatch):
         response = await client.get("/mcp", headers={"Authorization": "Bearer secret"})
     assert response.status_code == 200
     assert response.text == "ok"
+
+
+async def test_http_bearer_auth_passes_non_http_scope(monkeypatch):
+    app = _BearerTokenMiddleware(ok_asgi_app, "secret")
+    called = False
+
+    async def websocket_app(scope, receive, send):
+        nonlocal called
+        called = True
+
+    app.app = websocket_app
+    await app({"type": "websocket"}, None, None)
+    assert called is True

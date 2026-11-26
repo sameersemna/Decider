@@ -154,7 +154,10 @@ An explicit `provider` never silently falls back.
 | `DECIDER_TIMEOUT` | seconds per request | `60` |
 | `DECIDER_CONFIG` | path to a TOML config | `./decider.toml`, then `~/.config/decider/config.toml` |
 | `DECIDER_HTTP_TOKEN` | optional bearer token for `serve --http` | *(none)* |
-| `OLLAMA_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | provider keys | — |
+| `SYSTEMONE_API_KEY`, `OLLAMA_API_KEY` | System One provider keys (`SYSTEMONE_*` preferred; legacy Ollama fallback) | — |
+| `SYSTEMONE_API_URL` | custom System One-compatible API base URL | `https://ollama.com` |
+| `OPENAI_API_KEY`, `OPENAI_API_URL` | OpenAI-compatible API key and base URL | `https://api.openai.com/v1` |
+| `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | OpenRouter and Anthropic provider keys | — |
 | `OLLAMA_HOST` | local Ollama address | `http://localhost:11434` |
 
 Examples:
@@ -232,9 +235,12 @@ Put everything the decision depends on into `state`. Questions don't see each ot
 ```bash
 pip install -e ".[dev]"
 pytest
+ruff check .
+pytest --cov=decider --cov-report=term-missing --cov-fail-under=90
 ```
 
-Tests mock every provider's HTTP API, so no keys or network are needed.
+The suite includes unit tests, MCP in-memory tests, live HTTP/stdio subprocess E2E tests,
+and CLI exit-code tests. Provider HTTP APIs are mocked, so no keys or network are needed.
 
 ## License
 

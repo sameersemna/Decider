@@ -60,7 +60,8 @@ class Provider:
     def _require_key(self) -> str | None:
         key = self.cfg.resolved_key()
         if self.cfg.requires_key and not key:
-            hint = f"set {self.cfg.api_key_env}" if self.cfg.api_key_env else "set api_key in config"
+            env_names = [name for name in (self.cfg.api_key_env, self.cfg.fallback_api_key_env) if name]
+            hint = f"set {' or '.join(env_names)}" if env_names else "set api_key in config"
             raise ProviderError(self.cfg.name, f"no API key configured ({hint})", status=401)
         return key
 

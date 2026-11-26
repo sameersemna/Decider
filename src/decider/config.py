@@ -32,6 +32,7 @@ class ProviderConfig:
     base_url: str
     model: str
     api_key_env: str | None = None
+    fallback_api_key_env: str | None = None
     api_key: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
     timeout: float | None = None
@@ -48,7 +49,11 @@ class ProviderConfig:
         if self.api_key:
             return self.api_key
         if self.api_key_env:
-            return os.environ.get(self.api_key_env) or None
+            key = os.environ.get(self.api_key_env)
+            if key:
+                return key
+        if self.fallback_api_key_env:
+            return os.environ.get(self.fallback_api_key_env) or None
         return None
 
     def describe(self) -> dict[str, Any]:
@@ -70,19 +75,26 @@ def _ollama_host() -> str:
     if "://" not in host:
         host = "http://" + host
     host = host.replace("://0.0.0.0", "://localhost")
-    if host.count(":") == 1:  # no port given
-        host += ":11434"
+    parsed = host.split("://", 1)[1]
+    authority = parsed.split("/", 1)[0]
+    if ":" not in authority:
+        suffix = "/" + parsed.split("/", 1)[1] if "/" in parsed else ""
+        host = host.split("://", 1)[0] + "://" + authority + ":11434" + suffix
     return host.rstrip("/")
 
 
 def builtin_providers() -> dict[str, ProviderConfig]:
+    env = os.environ
+    systemone_api_url = env.get("SYSTEMONE_API_URL", "").strip()
+    openai_api_url = env.get("OPENAI_API_URL", "").strip()
     return {
         "ollama-cloud": ProviderConfig(
             name="ollama-cloud",
             type="systemone",
-            base_url="https://ollama.com",
+            base_url=systemone_api_url.rstrip("/") or "https://ollama.com",
             model="clef",
-            api_key_env="OLLAMA_API_KEY",
+            api_key_env="SYSTEMONE_API_KEY",
+            fallback_api_key_env="OLLAMA_API_KEY",
             requires_key=True,
         ),
         "ollama": ProviderConfig(
@@ -94,7 +106,7 @@ def builtin_providers() -> dict[str, ProviderConfig]:
         "openai": ProviderConfig(
             name="openai",
             type="openai",
-            base_url="https://api.openai.com/v1",
+            base_url=openai_api_url.rstrip("/") or "https://api.openai.com/v1",
             model="gpt-5-mini",
             api_key_env="OPENAI_API_KEY",
             requires_key=True,
@@ -149,7 +161,7 @@ def _find_config_file() -> Path | None:
 
 
 _PROVIDER_KEYS = {
-    "type", "base_url", "model", "api_key_env", "api_key", "headers",
+    "type", "base_url", "model", "api_key_env", "fallback_api_key_env", "api_key", "headers",
     "timeout", "json_mode", "logprobs", "temperature", "max_tokens", "requires_key",
 }
 

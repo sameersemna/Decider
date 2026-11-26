@@ -53,7 +53,7 @@ def normalize_questions(questions: Any) -> dict[str, dict[str, Any]]:
             raise DeciderValidationError(f"question '{name}' must be an object")
         qtype = q.get("type")
         instr = q.get("instructions")
-        if instr is None or (isinstance(instr, str) and not instr.strip()):
+        if not isinstance(instr, str) or not instr.strip():
             raise DeciderValidationError(f"question '{name}' needs non-empty 'instructions'")
         crit = q.get("criteria")
 

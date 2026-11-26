@@ -11,7 +11,8 @@ from decider.engine import Decider
 def clean_env(monkeypatch, tmp_path):
     for var in ("DECIDER_PROVIDER", "DECIDER_MODEL", "DECIDER_FALLBACK", "DECIDER_TIMEOUT",
                 "DECIDER_CONFIG", "DECIDER_HTTP_TOKEN", "OLLAMA_HOST", "OLLAMA_API_KEY", "OPENAI_API_KEY",
-                "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY"):
+                "OPENAI_API_URL", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY",
+                "SYSTEMONE_API_KEY", "SYSTEMONE_API_URL"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     monkeypatch.chdir(tmp_path)

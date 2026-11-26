@@ -165,6 +165,9 @@ Precedence: built-ins \u2192 TOML file \u2192 environment.
   For new providers, `requires_key` defaults to whether a key/env var was given.
 - Env overrides: `DECIDER_PROVIDER`, `DECIDER_MODEL` (default provider's model, applied after the
   provider is chosen), `DECIDER_FALLBACK` (comma list; **empty string clears** it), `DECIDER_TIMEOUT`.
+- Provider aliases: `OPENAI_API_KEY`/`OPENAI_API_URL` for OpenAI-compatible providers and
+  `SYSTEMONE_API_KEY`/`SYSTEMONE_API_URL` for System One-compatible providers. `SYSTEMONE_API_KEY`
+  falls back to `OLLAMA_API_KEY` for backward compatibility.
 - All referenced default/fallback providers are validated at load time.
 
 ### 4.6 CLI (`cli.py`)

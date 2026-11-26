@@ -1,6 +1,14 @@
 # Decider configuration — copy to ~/.config/decider/config.toml (or ./decider.toml,
 # or point DECIDER_CONFIG at it). Environment variables override these values.
 
+# OpenAI-compatible provider:
+# OPENAI_API_KEY=...
+# OPENAI_API_URL=https://api.example/v1
+#
+# System One-compatible provider:
+# SYSTEMONE_API_KEY=...
+# SYSTEMONE_API_URL=https://jev.example/v1
+
 [defaults]
 provider = "ollama-cloud"      # default: Cloudflare Clef on Ollama Cloud
 # model = "clef"               # model for the default provider
